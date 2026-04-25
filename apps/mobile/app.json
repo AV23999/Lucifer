@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "Lucifer",
+    "slug": "lucifer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "lucifer",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#08080D"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.lucifer.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Used to take profile photos",
+        "NSMicrophoneUsageDescription": "Used to record voice messages",
+        "NSFaceIDUsageDescription": "Used to unlock the app",
+        "NSPhotoLibraryUsageDescription": "Used to share photos"
+      }
+    },
+    "android": {
+      "package": "com.lucifer.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#08080D"
+      },
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "READ_EXTERNAL_STORAGE",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to unlock Lucifer"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username      String    @unique @db.VarChar(32)
+  displayName   String    @db.VarChar(64)
+  emailHash     String?   @unique @db.VarChar(64)
+  passwordHash  String    @db.VarChar(255)
+  avatarUrl     String?
+  bio           String?   @db.VarChar(200)
+  isPremium     Boolean   @default(false)
+  premiumPaidAt DateTime?
+  isVerified    Boolean   @default(false)
+  isBanned      Boolean   @default(false)
+  lastSeenAt    DateTime?
+  showLastSeen  Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  devices               Device[]
+  conversationsCreated  Conversation[]
+  participants          ConversationParticipant[]
+  messagesSent          Message[]
+  refreshTokens         RefreshToken[]
+  payments              Payment[]
+  blockedBy             UserBlock[]               @relation("BlockedBy")
+  blocking              UserBlock[]               @relation("Blocking")
+  totp                  UserTotp?
+
+  @@index([username])
+  @@map("users")
+}
+
+model Device {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @db.Uuid
+  deviceId     String   @unique @db.VarChar(64)
+  deviceName   String?  @db.VarChar(64)
+  platform     String   @db.VarChar(16)
+  pushToken    String?
+  lastActiveAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  identityKey   IdentityKey?
+  oneTimePrekeys OneTimePrekey[]
+  refreshTokens  RefreshToken[]
+  messagesSent   Message[]
+  deliveries     MessageDelivery[]
+
+  @@index([userId])
+  @@map("devices")
+}
+
+model IdentityKey {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId         String   @unique @db.Uuid
+  identityKeyPub   Bytes
+  signedPrekeyId   Int
+  signedPrekeyPub  Bytes
+  signedPrekeySig  Bytes
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("identity_keys")
+}
+
+model OneTimePrekey {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId   String    @db.Uuid
+  keyId      Int
+  publicKey  Bytes
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, keyId])
+  @@index([deviceId])
+  @@map("one_time_prekeys")
+}
+
+model Conversation {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type          String    @default("direct") @db.VarChar(16)
+  name          String?   @db.VarChar(64)
+  avatarUrl     String?
+  createdById   String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastMessageAt DateTime?
+
+  createdBy    User?                     @relation(fields: [createdById], references: [id])
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId         String    @db.Uuid
+  userId                 String    @db.Uuid
+  role                   String    @default("member") @db.VarChar(16)
+  joinedAt               DateTime  @default(now())
+  leftAt                 DateTime?
+  mutedUntil             DateTime?
+  disappearingTimerSecs  Int?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String    @db.Uuid
+  senderId       String    @db.Uuid
+  senderDeviceId String    @db.Uuid
+  ciphertext     Bytes
+  messageType    String    @default("text") @db.VarChar(16)
+  expiresAt      DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User              @relation(fields: [senderId], references: [id])
+  senderDevice Device            @relation(fields: [senderDeviceId], references: [id])
+  deliveries   MessageDelivery[]
+
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("messages")
+}
+
+model MessageDelivery {
+  messageId   String    @db.Uuid
+  deviceId    String    @db.Uuid
+  deliveredAt DateTime?
+  readAt      DateTime?
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  device  Device  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, deviceId])
+  @@map("message_deliveries")
+}
+
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @db.Uuid
+  deviceId  String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Payment {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String    @db.Uuid
+  stripePaymentIntentId String    @unique @db.VarChar(64)
+  amountCents           Int
+  currency              String    @default("usd") @db.VarChar(3)
+  status                String    @db.VarChar(32)
+  paidAt                DateTime?
+  createdAt             DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model UserBlock {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  blocker User @relation("Blocking", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@map("user_blocks")
+}
+
+model UserTotp {
+  userId           String   @id @db.Uuid
+  secretEncrypted  String
+  backupCodes      String[]
+  enabledAt        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_totp")
+}
