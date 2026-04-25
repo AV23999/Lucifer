@@ -3,7 +3,6 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { Server } from 'socket.io';
-import { createServer } from 'http';
 import { Redis } from 'ioredis';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { PrismaClient } from '@prisma/client';
@@ -74,9 +73,8 @@ async function buildServer() {
 
   app.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
 
-  // Socket.io
-  const httpServer = createServer(app.server as any);
-  const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>(httpServer, {
+  // Socket.io — attach to Fastify's underlying HTTP server before listen()
+  const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>(app.server, {
     cors: { origin: config.isDev ? '*' : config.FRONTEND_URL, credentials: true },
     transports: ['websocket'],
   });
@@ -124,14 +122,13 @@ async function buildServer() {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 
-  return { app, httpServer };
+  return app;
 }
 
 async function start() {
-  const { app, httpServer } = await buildServer();
-  httpServer.listen(config.PORT, '0.0.0.0', () => {
-    logger.info(`Lucifer backend running on port ${config.PORT}`);
-  });
+  const app = await buildServer();
+  await app.listen({ port: config.PORT, host: '0.0.0.0' });
+  logger.info(`Lucifer backend running on port ${config.PORT}`);
 }
 
 start().catch(err => {
